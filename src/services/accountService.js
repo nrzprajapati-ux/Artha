@@ -10,9 +10,7 @@
 const { run, get, all } = require('../db/connection');
 const {
   requireString,
-  requireAmount,
-  optionalString,
-  requireId,
+  requireOpeningBalance,
   ValidationError,
 } = require('../utils/validation');
 const { getAccountBalance } = require('./transactionService');
@@ -93,13 +91,13 @@ async function createAccount(user, input) {
     throw new ValidationError("Type must be 'cash', 'bank', 'upi', 'card', or 'wallet'", 'type');
   }
   const openingBalance = input.opening_balance !== undefined
-    ? requireAmount(input.opening_balance, 'opening_balance')
+    ? requireOpeningBalance(input.opening_balance)
     : 0;
 
   const result = run(
     `INSERT INTO accounts (user_id, name, type, opening_balance, is_active)
      VALUES (?, ?, ?, ?, 1)`,
-    [user.id, name, type, openingBalance / 100]
+    [user.id, name, type, openingBalance]
   );
 
   return getAccount(result.lastInsertRowid, user);
@@ -131,7 +129,7 @@ async function updateAccount(id, user, input) {
   }
   if (input.opening_balance !== undefined) {
     fields.push('opening_balance = ?');
-    params.push(requireAmount(input.opening_balance, 'opening_balance') / 100);
+    params.push(requireOpeningBalance(input.opening_balance));
   }
   if (input.is_active !== undefined) {
     fields.push('is_active = ?');
@@ -156,14 +154,6 @@ async function updateAccount(id, user, input) {
  */
 async function deleteAccount(id, user) {
   getAccount(id, user); // throws if not found / not owned
-  // Prevent deleting accounts that have transactions
-  const txnCount = get(
-    'SELECT COUNT(*) AS c FROM transactions WHERE account_id = ? AND deleted_at IS NULL',
-    [id]
-  ).c;
-  if (txnCount > 0) {
-    throw new ValidationError('Cannot delete an account that has transactions', 'id');
-  }
   run('UPDATE accounts SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
 }
 

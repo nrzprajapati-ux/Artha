@@ -157,6 +157,37 @@ test('update a transaction', async () => {
   assert.strictEqual(res.body.data.transaction.description, 'Updated lunch');
 });
 
+test('transaction updates preserve type, category, and transfer invariants', async () => {
+  const { cookie: c, csrfToken: t } = await authHeaders();
+  const categories = await request('GET', '/api/categories', null, c);
+  const expenseCategory = categories.body.data.categories.find((category) => category.type === 'expense');
+  const incomeCategory = categories.body.data.categories.find((category) => category.type === 'income');
+  const created = await request('POST', '/api/transactions', {
+    type: 'expense',
+    amount: 25,
+    category_id: expenseCategory.id,
+    account_id: upiAccountId,
+    txn_date: '2026-11-06',
+  }, c, t);
+  const id = created.body.data.transaction.id;
+
+  const wrongTypeCategory = await request('PUT', `/api/transactions/${id}`, {
+    category_id: incomeCategory.id,
+  }, c, t);
+  assert.strictEqual(wrongTypeCategory.status, 400);
+
+  const missingTransferDestination = await request('PUT', `/api/transactions/${id}`, {
+    type: 'transfer',
+  }, c, t);
+  assert.strictEqual(missingTransferDestination.status, 400);
+
+  const sameAccountTransfer = await request('PUT', `/api/transactions/${id}`, {
+    type: 'transfer',
+    to_account_id: upiAccountId,
+  }, c, t);
+  assert.strictEqual(sameAccountTransfer.status, 400);
+});
+
 test('soft delete a transaction', async () => {
   const list = await request('GET', '/api/transactions?per_page=1', null, cookie);
   const id = list.body.data.transactions[0].id;

@@ -27,6 +27,7 @@ const {
 const { requireAuth } = require('./src/middleware/auth');
 
 const apiRouter = require('./src/routes/api');
+require('./src/db/migrate').ensureMigrations();
 
 // ── Trust proxy (for correct IP/secure detection behind a reverse proxy) ──
 app.set('trust proxy', 1);

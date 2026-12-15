@@ -39,9 +39,13 @@ function listSubscriptions(user, status) {
     sql += ' AND s.user_id = ?';
     params.push(user.id);
   }
-  if (status) {
+  const selectedStatus = status === 'all' ? null : (status || 'active');
+  if (selectedStatus && !['active', 'paused', 'cancelled'].includes(selectedStatus)) {
+    throw new ValidationError("Status must be 'active', 'paused', 'cancelled', or 'all'", 'status');
+  }
+  if (selectedStatus) {
     sql += ' AND s.status = ?';
-    params.push(status);
+    params.push(selectedStatus);
   }
   sql += ' ORDER BY s.next_due_date ASC, s.name';
 
@@ -96,15 +100,16 @@ async function createSubscription(user, input) {
 
   // Verify category/account belong to user if provided
   if (categoryId) {
-    const cat = get('SELECT id, user_id FROM categories WHERE id = ?', [categoryId]);
-    if (!cat || (user.role !== 'admin' && cat.user_id !== null && cat.user_id !== user.id)) {
-      throw new ValidationError('Category not found', 'category_id');
+    const cat = get('SELECT id, user_id, type, is_active FROM categories WHERE id = ?', [categoryId]);
+    if (!cat || !cat.is_active || cat.type !== 'expense'
+      || (cat.user_id !== null && cat.user_id !== user.id)) {
+      throw new ValidationError('An active expense category is required', 'category_id');
     }
   }
   if (accountId) {
-    const acct = get('SELECT id, user_id FROM accounts WHERE id = ?', [accountId]);
-    if (!acct || (user.role !== 'admin' && acct.user_id !== user.id)) {
-      throw new ValidationError('Account not found', 'account_id');
+    const acct = get('SELECT id, user_id, is_active FROM accounts WHERE id = ?', [accountId]);
+    if (!acct || !acct.is_active || acct.user_id !== user.id) {
+      throw new ValidationError('Account not found or inactive', 'account_id');
     }
   }
 
@@ -150,12 +155,27 @@ async function updateSubscription(id, user, input) {
     params.push(input.next_due_date ? requireDate(input.next_due_date, 'next_due_date') : null);
   }
   if (input.category_id !== undefined) {
+    const categoryId = input.category_id ? requireId(input.category_id, 'category_id') : null;
+    if (categoryId) {
+      const category = get('SELECT id, user_id, type, is_active FROM categories WHERE id = ?', [categoryId]);
+      if (!category || !category.is_active || category.type !== 'expense'
+        || (category.user_id !== null && category.user_id !== user.id)) {
+        throw new ValidationError('An active expense category is required', 'category_id');
+      }
+    }
     fields.push('category_id = ?');
-    params.push(input.category_id ? requireId(input.category_id, 'category_id') : null);
+    params.push(categoryId);
   }
   if (input.account_id !== undefined) {
+    const accountId = input.account_id ? requireId(input.account_id, 'account_id') : null;
+    if (accountId) {
+      const account = get('SELECT id, user_id, is_active FROM accounts WHERE id = ?', [accountId]);
+      if (!account || !account.is_active || account.user_id !== user.id) {
+        throw new ValidationError('Account not found or inactive', 'account_id');
+      }
+    }
     fields.push('account_id = ?');
-    params.push(input.account_id ? requireId(input.account_id, 'account_id') : null);
+    params.push(accountId);
   }
   if (input.status !== undefined) {
     if (!['active', 'paused', 'cancelled'].includes(input.status)) {

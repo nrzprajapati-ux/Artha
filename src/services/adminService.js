@@ -10,6 +10,7 @@
  */
 
 const { get, all, run } = require('../db/connection');
+const { NotFoundError, ValidationError } = require('../utils/validation');
 
 /**
  * List all users (admin only). No financial data exposed.
@@ -41,11 +42,11 @@ function listUsers() {
  */
 function setUserStatus(id, status) {
   if (!['active', 'disabled'].includes(status)) {
-    throw new Error("Status must be 'active' or 'disabled'");
+    throw new ValidationError("Status must be 'active' or 'disabled'", 'status');
   }
   const user = get('SELECT id, name, email, role, status FROM users WHERE id = ?', [id]);
   if (!user) {
-    throw new Error('User not found');
+    throw new NotFoundError('User not found');
   }
   run('UPDATE users SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [status, id]);
   return {
@@ -71,22 +72,13 @@ function getSystemStats() {
   const totalLoans = get("SELECT COUNT(*) AS c FROM loans WHERE status = 'active'").c;
   const totalSubscriptions = get("SELECT COUNT(*) AS c FROM subscriptions WHERE status = 'active'").c;
 
-  // Aggregate financial totals (no per-user breakdown)
-  const incomeTotal = get("SELECT COALESCE(SUM(amount), 0) AS s FROM transactions WHERE type = 'income' AND deleted_at IS NULL").s || 0;
-  const expenseTotal = get("SELECT COALESCE(SUM(amount), 0) AS s FROM transactions WHERE type = 'expense' AND deleted_at IS NULL").s || 0;
-
   return {
     users: {
       total: userCount,
       active: activeUsers,
       admins: adminUsers,
     },
-    transactions: {
-      total: totalTransactions,
-      total_income: incomeTotal,
-      total_expense: expenseTotal,
-      net: incomeTotal - expenseTotal,
-    },
+    transactions: { total: totalTransactions },
     accounts: totalAccounts,
     goals: totalGoals,
     loans: totalLoans,

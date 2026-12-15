@@ -230,6 +230,7 @@ exec(`CREATE TABLE IF NOT EXISTS notifications (
   user_id INTEGER NOT NULL,
   type VARCHAR(50) NOT NULL,
   message TEXT NOT NULL,
+  dedupe_key TEXT NULL,
   is_read INTEGER NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -277,6 +278,8 @@ exec(`CREATE INDEX IF NOT EXISTS idx_loans_user ON loans(user_id)`);
 exec(`CREATE INDEX IF NOT EXISTS idx_loan_payments_loan ON loan_payments(loan_id)`);
 exec(`CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)`);
 exec(`CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read)`);
+exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe
+  ON notifications(user_id, dedupe_key) WHERE dedupe_key IS NOT NULL`);
 exec(`CREATE INDEX IF NOT EXISTS idx_audit_log_user ON audit_log(user_id)`);
 exec(`CREATE INDEX IF NOT EXISTS idx_attachments_txn ON attachments(transaction_id)`);
 

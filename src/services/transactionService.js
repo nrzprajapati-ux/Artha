@@ -100,6 +100,23 @@ function requirePaginationSafe(page, perPage) {
   return { page: p, perPage: pp, offset: (p - 1) * pp };
 }
 
+function getOwnedAccount(id, user, fieldName, requireActive) {
+  const account = get('SELECT id, user_id, is_active FROM accounts WHERE id = ?', [id]);
+  if (!account || account.user_id !== user.id || (requireActive && !account.is_active)) {
+    throw new ValidationError('Account not found or inactive', fieldName);
+  }
+  return account;
+}
+
+function getOwnedCategory(id, user, fieldName, requireActive) {
+  const category = get('SELECT id, user_id, type, is_active FROM categories WHERE id = ?', [id]);
+  if (!category || (requireActive && !category.is_active)
+    || (category.user_id !== null && category.user_id !== user.id)) {
+    throw new ValidationError('Category not found or inactive', fieldName);
+  }
+  return category;
+}
+
 /**
  * Get a single transaction by ID (with ownership check).
  * @param {number} id
@@ -148,23 +165,20 @@ async function createTransaction(user, input) {
   let toAccountId = input.to_account_id ? requireId(input.to_account_id, 'to_account_id') : null;
 
   // Verify the account belongs to the user
-  const account = get('SELECT id, user_id FROM accounts WHERE id = ?', [accountId]);
-  if (!account || (user.role !== 'admin' && account.user_id !== user.id)) {
-    throw new ValidationError('Account not found', 'account_id');
-  }
+  getOwnedAccount(accountId, user, 'account_id', true);
 
   // For transfers, verify the destination account and prevent same-account transfer
   if (type === 'transfer') {
     if (!toAccountId) {
       throw new ValidationError('Destination account is required for transfers', 'to_account_id');
     }
+    if (categoryId && input.category_id !== undefined) {
+      throw new ValidationError('Transfers cannot use a category', 'category_id');
+    }
     if (toAccountId === accountId) {
       throw new ValidationError('Cannot transfer to the same account', 'to_account_id');
     }
-    const dest = get('SELECT id, user_id FROM accounts WHERE id = ?', [toAccountId]);
-    if (!dest || (user.role !== 'admin' && dest.user_id !== user.id)) {
-      throw new ValidationError('Destination account not found', 'to_account_id');
-    }
+    getOwnedAccount(toAccountId, user, 'to_account_id', true);
   }
 
   // For income/expense, category is required
@@ -174,13 +188,7 @@ async function createTransaction(user, input) {
 
   // If category provided, verify it belongs to user (or is a default)
   if (categoryId) {
-    const cat = get('SELECT id, user_id, type FROM categories WHERE id = ?', [categoryId]);
-    if (!cat) {
-      throw new ValidationError('Category not found', 'category_id');
-    }
-    if (cat.user_id !== null && cat.user_id !== user.id && user.role !== 'admin') {
-      throw new ValidationError('Category not found', 'category_id');
-    }
+    const cat = getOwnedCategory(categoryId, user, 'category_id', true);
     // Type consistency: income transactions use income categories, etc.
     if (type === 'income' && cat.type !== 'income') {
       throw new ValidationError('Income transactions require an income category', 'category_id');
@@ -217,6 +225,40 @@ async function createTransaction(user, input) {
 async function updateTransaction(id, user, input) {
   const existing = getTransaction(id, user); // throws if not found / not owned
 
+  const type = input.type === undefined ? existing.type : requireTransactionType(input.type);
+  const accountId = input.account_id === undefined
+    ? existing.account_id
+    : requireId(input.account_id, 'account_id');
+  const categoryId = input.category_id === undefined
+    ? existing.category_id
+    : (input.category_id ? requireId(input.category_id, 'category_id') : null);
+  const toAccountId = input.to_account_id === undefined
+    ? existing.to_account_id
+    : (input.to_account_id ? requireId(input.to_account_id, 'to_account_id') : null);
+
+  getOwnedAccount(accountId, user, 'account_id', input.account_id !== undefined);
+  if (type === 'transfer') {
+    if (!toAccountId) {
+      throw new ValidationError('Destination account is required for transfers', 'to_account_id');
+    }
+    if (toAccountId === accountId) {
+      throw new ValidationError('Cannot transfer to the same account', 'to_account_id');
+    }
+    getOwnedAccount(toAccountId, user, 'to_account_id', input.to_account_id !== undefined);
+  } else if (!categoryId) {
+    throw new ValidationError('Category is required', 'category_id');
+  }
+
+  if (type !== 'transfer') {
+    const category = getOwnedCategory(categoryId, user, 'category_id',
+      input.category_id !== undefined || input.type !== undefined);
+    if (category.type !== type) {
+      throw new ValidationError(`${type} transactions require a ${type} category`, 'category_id');
+    }
+  } else if (categoryId && input.category_id !== undefined) {
+    throw new ValidationError('Transfers cannot use a category', 'category_id');
+  }
+
   const fields = [];
   const params = [];
 
@@ -226,24 +268,23 @@ async function updateTransaction(id, user, input) {
   }
   if (input.type !== undefined) {
     fields.push('type = ?');
-    params.push(requireTransactionType(input.type));
+    params.push(type);
   }
   if (input.category_id !== undefined) {
     fields.push('category_id = ?');
-    params.push(input.category_id ? requireId(input.category_id, 'category_id') : null);
+    params.push(categoryId);
+  }
+  if (type === 'transfer' && existing.category_id !== null && input.category_id === undefined) {
+    fields.push('category_id = ?');
+    params.push(null);
   }
   if (input.account_id !== undefined) {
     fields.push('account_id = ?');
-    const acctId = requireId(input.account_id, 'account_id');
-    const account = get('SELECT id, user_id FROM accounts WHERE id = ?', [acctId]);
-    if (!account || (user.role !== 'admin' && account.user_id !== user.id)) {
-      throw new ValidationError('Account not found', 'account_id');
-    }
-    params.push(acctId);
+    params.push(accountId);
   }
-  if (input.to_account_id !== undefined) {
+  if (input.to_account_id !== undefined || (type !== 'transfer' && existing.to_account_id !== null)) {
     fields.push('to_account_id = ?');
-    params.push(input.to_account_id ? requireId(input.to_account_id, 'to_account_id') : null);
+    params.push(type === 'transfer' ? toAccountId : null);
   }
   if (input.description !== undefined) {
     fields.push('description = ?');

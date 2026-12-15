@@ -102,6 +102,14 @@ function requireAmount(value, fieldName = 'amount') {
   return cents;
 }
 
+function requireOpeningBalance(value, fieldName = 'opening_balance') {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || Math.abs(amount) > 9999999999.99) {
+    throw new ValidationError(`${fieldName} must be a valid amount`, fieldName);
+  }
+  return Math.round(amount * 100) / 100;
+}
+
 /**
  * Validate a date string (YYYY-MM-DD)
  * @param {any} value
@@ -228,6 +236,7 @@ module.exports = {
   requireEmail,
   requirePassword,
   requireAmount,
+  requireOpeningBalance,
   requireDate,
   requireTransactionType,
   requireAccountType,

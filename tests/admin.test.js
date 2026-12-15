@@ -97,6 +97,7 @@ test('admin stats', async () => {
   assert.strictEqual(res.status, 200);
   assert.ok(res.body.data.users);
   assert.ok(res.body.data.transactions);
+  assert.deepStrictEqual(Object.keys(res.body.data.transactions), ['total']);
 });
 
 test('admin cannot read financial records', async () => {

@@ -62,8 +62,6 @@ function generateAmortizationSchedule(loan) {
 
   const schedule = [];
   let outstanding = P;
-  let start = new Date(loan.start_date + 'T00:00:00');
-
   for (let month = 0; month < n; month++) {
     if (outstanding <= 0) break;
     const interestPart = Math.round(outstanding * r);
@@ -72,10 +70,10 @@ function generateAmortizationSchedule(loan) {
     const actualPayment = actualPrincipal + interestPart;
     outstanding = Math.max(0, outstanding - actualPrincipal);
 
-    const dueDate = new Date(start.getFullYear(), start.getMonth() + month + 1, start.getDate());
+    const dueDate = calculateNextDueDate(loan.start_date, month + 1);
     schedule.push({
       month: month + 1,
-      due_date: dueDate.toISOString().slice(0, 10),
+      due_date: dueDate,
       payment: actualPayment,
       principal_part: actualPrincipal,
       interest_part: interestPart,
@@ -170,7 +168,7 @@ async function createLoan(user, input) {
                         start_date, next_due_date, outstanding, status)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')`,
     [user.id, lender, principal, interestRate, tenureMonths, emi, startDate,
-     calculateNextDueDate(startDate, tenureMonths), principal]
+     calculateNextDueDate(startDate, 1), principal]
   );
 
   return getLoan(result.lastInsertRowid, user);
@@ -257,43 +255,46 @@ async function payLoan(loanId, user, input) {
 
   const amount = requireAmount(input.amount, 'amount');
   const paidOn = input.paid_on ? requireDate(input.paid_on, 'paid_on') : new Date().toISOString().slice(0, 10);
-  const accountId = input.account_id ? requireId(input.account_id, 'account_id') : null;
+  const accountId = requireId(input.account_id, 'account_id');
 
   // Calculate interest and principal parts for this payment
   const r = loan.interest_rate / 12 / 100;
-  const interestPart = Math.round(loan.outstanding * r);
-  const principalPart = Math.max(0, amount - interestPart);
+  const interestDue = Math.round(loan.outstanding * r);
+  const maximumDue = loan.outstanding + interestDue;
+  if (amount > maximumDue) {
+    throw new ValidationError('Payment cannot exceed the remaining balance and accrued interest', 'amount');
+  }
+  const interestPart = Math.min(amount, interestDue);
+  const principalPart = amount - interestPart;
   const actualPrincipal = Math.min(principalPart, loan.outstanding);
   const actualPayment = actualPrincipal + interestPart;
   const newOutstanding = Math.max(0, loan.outstanding - actualPrincipal);
+
+  const account = get(
+    'SELECT id, user_id, is_active FROM accounts WHERE id = ?',
+    [accountId]
+  );
+  if (!account || account.user_id !== user.id || !account.is_active) {
+    throw new ValidationError('Account not found or inactive', 'account_id');
+  }
 
   let result;
   transaction(() => {
     result = run(
       `INSERT INTO loan_payments (loan_id, amount, principal_part, interest_part, paid_on)
        VALUES (?, ?, ?, ?, ?)`,
-      [loanId, amount, actualPrincipal, interestPart, paidOn]
+      [loanId, actualPayment, actualPrincipal, interestPart, paidOn]
     );
 
     const paymentId = result.lastInsertRowid;
 
     // Create a linked expense transaction for the EMI
-    let txnId = null;
-    if (accountId) {
-      // Verify account belongs to user
-      const acct = get('SELECT id, user_id FROM accounts WHERE id = ?', [accountId]);
-      if (!acct || (user.role !== 'admin' && acct.user_id !== user.id)) {
-        throw new ValidationError('Account not found', 'account_id');
-      }
-      const txnResult = run(
-        `INSERT INTO transactions (user_id, account_id, category_id, type, amount, description, payment_method, txn_date)
-         VALUES (?, ?, NULL, 'expense', ?, ?, 'Bank', ?)`,
-        [user.id, accountId, amount, `EMI payment - ${loan.lender}`, paidOn]
-      );
-      txnId = txnResult.lastInsertRowid;
-      // Link payment to transaction
-      run('UPDATE loan_payments SET transaction_id = ? WHERE id = ?', [txnId, paymentId]);
-    }
+    const txnResult = run(
+      `INSERT INTO transactions (user_id, account_id, category_id, type, amount, description, payment_method, txn_date)
+       VALUES (?, ?, NULL, 'expense', ?, ?, 'Bank', ?)`,
+      [user.id, accountId, actualPayment, `EMI payment - ${loan.lender}`, paidOn]
+    );
+    run('UPDATE loan_payments SET transaction_id = ? WHERE id = ?', [txnResult.lastInsertRowid, paymentId]);
 
     // Update loan outstanding and status
     const status = newOutstanding <= 0 ? 'closed' : 'active';
@@ -359,9 +360,13 @@ function listLoanPayments(loanId, user) {
  * @returns {string} YYYY-MM-DD
  */
 function calculateNextDueDate(dateStr, monthsToAdd) {
-  const d = new Date(dateStr + 'T00:00:00');
-  d.setMonth(d.getMonth() + monthsToAdd);
-  return d.toISOString().slice(0, 10);
+  const start = new Date(`${dateStr}T00:00:00.000Z`);
+  const targetMonth = start.getUTCMonth() + monthsToAdd;
+  const targetYear = start.getUTCFullYear() + Math.floor(targetMonth / 12);
+  const month = targetMonth % 12;
+  const lastDay = new Date(Date.UTC(targetYear, month + 1, 0)).getUTCDate();
+  const day = Math.min(start.getUTCDate(), lastDay);
+  return new Date(Date.UTC(targetYear, month, day)).toISOString().slice(0, 10);
 }
 
 /**

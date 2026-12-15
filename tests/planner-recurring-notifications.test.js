@@ -108,3 +108,66 @@ test('notifications are scoped to their owner and can be marked read', async () 
   const forbidden = await request('PUT', `/api/notifications/${notificationId}/read`, null, otherSession.cookie, otherCsrf.csrfToken);
   assert.strictEqual(forbidden.status, 400);
 });
+
+test('notification feed creates deduplicated budget and upcoming-payment alerts', async () => {
+  const categories = await request('GET', '/api/categories?type=expense', null, cookie);
+  const accounts = await request('GET', '/api/accounts', null, cookie);
+  const { csrfToken } = await getAuthHeaders(cookie);
+  const now = new Date();
+  const month = now.toISOString().slice(0, 7);
+  const dueDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 3))
+    .toISOString().slice(0, 10);
+  const categoryId = categories.body.data.categories[0].id;
+  const accountId = accounts.body.data.accounts[0].id;
+
+  const budget = await request('POST', '/api/budgets', {
+    category_id: categoryId,
+    period: 'monthly',
+    period_start: `${month}-01`,
+    limit_amount: 100,
+    alert_threshold_pct: 80,
+  }, cookie, csrfToken);
+  assert.strictEqual(budget.status, 201);
+
+  const expense = await request('POST', '/api/transactions', {
+    type: 'expense',
+    amount: 85,
+    category_id: categoryId,
+    account_id: accountId,
+    txn_date: `${month}-01`,
+    description: 'Budget alert test',
+  }, cookie, csrfToken);
+  assert.strictEqual(expense.status, 201);
+
+  run(
+    `INSERT INTO subscriptions (user_id, name, amount, billing_cycle, next_due_date)
+     VALUES (?, ?, ?, 'monthly', ?)`,
+    [userId, 'Test streaming plan', 1000, dueDate]
+  );
+  run(
+    `INSERT INTO loans
+      (user_id, lender, principal, interest_rate, tenure_months, emi_amount, start_date, next_due_date, outstanding)
+     VALUES (?, 'Test lender', 100000, 10, 12, 9000, ?, ?, 100000)`,
+    [userId, `${month}-01`, dueDate]
+  );
+
+  const first = await request('GET', '/api/notifications', null, cookie);
+  const firstTypes = first.body.data.notifications.map((notification) => notification.type);
+  assert.ok(firstTypes.includes('budget_approaching'));
+  assert.ok(firstTypes.includes('subscription_due'));
+  assert.ok(firstTypes.includes('loan_due'));
+
+  const second = await request('GET', '/api/notifications', null, cookie);
+  assert.strictEqual(
+    second.body.data.notifications.filter((notification) => notification.type === 'budget_approaching').length,
+    1
+  );
+  assert.strictEqual(
+    second.body.data.notifications.filter((notification) => notification.type === 'subscription_due').length,
+    1
+  );
+  assert.strictEqual(
+    second.body.data.notifications.filter((notification) => notification.type === 'loan_due').length,
+    1
+  );
+});

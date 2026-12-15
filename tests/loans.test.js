@@ -62,6 +62,20 @@ test('create a loan and verify EMI calculation', async () => {
   assert.strictEqual(loan.status, 'active');
 });
 
+test('loan due dates advance by one month and clamp at month end', async () => {
+  const { cookie: c, csrfToken: t } = await authHeaders();
+  const created = await request('POST', '/api/loans', {
+    lender: 'Month-end lender',
+    principal: 10000,
+    interest_rate: 0,
+    tenure_months: 12,
+    start_date: '2026-01-31',
+  }, c, t);
+  assert.strictEqual(created.status, 201);
+  assert.strictEqual(created.body.data.loan.next_due_date, '2026-02-28');
+  assert.strictEqual(created.body.data.loan.schedule[1].due_date, '2026-03-31');
+});
+
 test('get a single loan with schedule and payments', async () => {
   const list = await request('GET', '/api/loans', null, cookie);
   if (list.body.data.loans.length === 0) return;
@@ -76,15 +90,42 @@ test('record a loan payment', async () => {
   const list = await request('GET', '/api/loans', null, c);
   if (list.body.data.loans.length === 0) return;
   const id = list.body.data.loans[0].id;
+  const accounts = await request('GET', '/api/accounts', null, c);
   const res = await request(
     'POST',
     `/api/loans/${id}/pay`,
-    { amount: 5000, paid_on: '2026-11-01' },
+    { amount: 5000, paid_on: '2026-11-01', account_id: accounts.body.data.accounts[0].id },
     c,
     t
   );
   assert.strictEqual(res.status, 200);
   assert.ok(res.body.data.loan.outstanding < list.body.data.loans[0].outstanding);
+  assert.ok(res.body.data.loan.payments[0].transaction_id);
+});
+
+test('reject loan payments without an account or above the balance due', async () => {
+  const { cookie: c, csrfToken: t } = await authHeaders();
+  const created = await request('POST', '/api/loans', {
+    lender: 'Payment validation lender',
+    principal: 1000,
+    interest_rate: 0,
+    tenure_months: 1,
+    start_date: '2026-01-01',
+  }, c, t);
+  const id = created.body.data.loan.id;
+  const missingAccount = await request('POST', `/api/loans/${id}/pay`, {
+    amount: 10,
+    paid_on: '2026-11-01',
+  }, c, t);
+  assert.strictEqual(missingAccount.status, 400);
+
+  const accounts = await request('GET', '/api/accounts', null, c);
+  const overpayment = await request('POST', `/api/loans/${id}/pay`, {
+    amount: 1001,
+    paid_on: '2026-11-01',
+    account_id: accounts.body.data.accounts[0].id,
+  }, c, t);
+  assert.strictEqual(overpayment.status, 400);
 });
 
 test('reject invalid tenure', async () => {

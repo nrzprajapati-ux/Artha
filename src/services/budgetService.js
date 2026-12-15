@@ -160,12 +160,10 @@ async function upsertBudget(user, input) {
   }
 
   // Verify category belongs to user (or is default)
-  const cat = get('SELECT id, user_id FROM categories WHERE id = ?', [categoryId]);
-  if (!cat) {
-    throw new ValidationError('Category not found', 'category_id');
-  }
-  if (user.role !== 'admin' && cat.user_id !== null && cat.user_id !== user.id) {
-    throw new ValidationError('Category not found', 'category_id');
+  const cat = get('SELECT id, user_id, type, is_active FROM categories WHERE id = ?', [categoryId]);
+  if (!cat || !cat.is_active || cat.type !== 'expense'
+    || (cat.user_id !== null && cat.user_id !== user.id)) {
+    throw new ValidationError('An active expense category is required', 'category_id');
   }
 
   let budgetId;
@@ -224,10 +222,37 @@ async function updateBudget(id, user, input) {
     fields.push('period_start = ?');
     params.push(requireDate(input.period_start, 'period_start'));
   }
+  if (input.category_id !== undefined) {
+    const categoryId = requireId(input.category_id, 'category_id');
+    const category = get('SELECT id, user_id, type, is_active FROM categories WHERE id = ?', [categoryId]);
+    if (!category || !category.is_active || category.type !== 'expense'
+      || (category.user_id !== null && category.user_id !== user.id)) {
+      throw new ValidationError('An active expense category is required', 'category_id');
+    }
+    fields.push('category_id = ?');
+    params.push(categoryId);
+  }
+  if (input.period !== undefined) {
+    fields.push('period = ?');
+    params.push(requireBudgetPeriod(input.period));
+  }
 
   if (fields.length === 0) {
     return getBudget(id, user);
   }
+
+  const current = get('SELECT user_id, category_id, period, period_start FROM budgets WHERE id = ?', [id]);
+  const candidate = {
+    category_id: input.category_id === undefined ? current.category_id : Number(input.category_id),
+    period: input.period === undefined ? current.period : input.period,
+    period_start: input.period_start === undefined ? current.period_start : input.period_start,
+  };
+  const duplicate = get(
+    `SELECT id FROM budgets
+     WHERE user_id = ? AND category_id = ? AND period = ? AND period_start = ? AND id != ?`,
+    [current.user_id, candidate.category_id, candidate.period, candidate.period_start, id]
+  );
+  if (duplicate) throw new ValidationError('A budget already exists for this category and period', 'category_id');
 
   params.push(id);
   run(`UPDATE budgets SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, params);
@@ -256,17 +281,15 @@ function formatBudget(row) {
   const periodStart = row.period_start;
   // Determine period end based on period type
   let periodEnd;
-  const start = new Date(periodStart + 'T00:00:00');
+  const start = new Date(`${periodStart}T00:00:00.000Z`);
   if (row.period === 'weekly') {
-    periodEnd = new Date(start.getTime() + 6 * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 10);
+    start.setUTCDate(start.getUTCDate() + 6);
+    periodEnd = start.toISOString().slice(0, 10);
   } else if (row.period === 'monthly') {
-    const nextMonth = new Date(start.getFullYear(), start.getMonth() + 1, 0);
+    const nextMonth = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
     periodEnd = nextMonth.toISOString().slice(0, 10);
   } else {
-    // yearly
-    const nextYear = new Date(start.getFullYear() + 1, 0, 0);
+    const nextYear = new Date(Date.UTC(start.getUTCFullYear() + 1, 0, 0));
     periodEnd = nextYear.toISOString().slice(0, 10);
   }
 
