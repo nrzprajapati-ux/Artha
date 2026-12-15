@@ -30,7 +30,6 @@
       </section>
 
       <section class="auth-card" aria-labelledby="signin-title">
-        <span class="auth-preview-tag">Visual preview · no account is created</span>
         <h2 id="signin-title">Welcome back</h2>
         <p class="auth-card-intro">Sign in to continue to Artha.</p>
 
@@ -54,8 +53,27 @@
           <button class="auth-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
         </form>
 
+        <section class="auth-form" id="password-reset-panel" aria-label="Reset password" hidden>
+          <h3>Reset your password</h3>
+          <div class="auth-field">
+            <label class="auth-label" for="reset-email">Email address</label>
+            <input class="auth-input" id="reset-email" type="email" autocomplete="email" required>
+          </div>
+          <button class="auth-submit" type="button" id="request-reset">Request reset token</button>
+          <div class="auth-field" id="reset-token-field" hidden>
+            <label class="auth-label" for="reset-token">Reset token</label>
+            <input class="auth-input" id="reset-token" autocomplete="one-time-code">
+          </div>
+          <div class="auth-field" id="reset-password-field" hidden>
+            <label class="auth-label" for="reset-password">New password</label>
+            <input class="auth-input" id="reset-password" type="password" minlength="8" autocomplete="new-password">
+          </div>
+          <button class="auth-submit" type="button" id="complete-reset" hidden>Set new password</button>
+          <p class="auth-form-note" id="reset-note" role="status" aria-live="polite"></p>
+        </section>
+
         <p class="auth-switch">Don't have an account? <a href="signup.html">Create one</a></p>
-        <p class="auth-card-footer">This is a visual prototype. Authentication and password recovery are not connected.</p>
+        <p class="auth-card-footer">Your account is protected by secure password hashing and session-based sign-in.</p>
       </section>
     </main>
   </div>
@@ -74,17 +92,64 @@
 
     var signinForm = document.getElementById('signin-form');
     var signinNote = document.getElementById('signin-note');
-    signinForm.addEventListener('submit', function(event) {
+    signinForm.addEventListener('submit', async function(event) {
       event.preventDefault();
-      signinNote.textContent = 'Design preview only — sign-in is not connected and no details were saved.';
-      signinNote.classList.add('is-visible');
+      const email = document.getElementById('signin-email').value;
+      const password = document.getElementById('signin-password').value;
+      const res = await ArthaAPI.login({ email, password });
+      if (res.ok) {
+        window.location.href = 'dashboard.html';
+      } else {
+        signinNote.textContent = res.error || 'Sign in failed. Please try again.';
+        signinNote.classList.add('is-visible');
+      }
     });
 
+    const resetPanel = document.getElementById('password-reset-panel');
     document.getElementById('forgot-password').addEventListener('click', function() {
-      signinNote.textContent = 'Password recovery is not connected in this design preview.';
-      signinNote.classList.add('is-visible');
+      resetPanel.hidden = !resetPanel.hidden;
+      if (!resetPanel.hidden) document.getElementById('reset-email').focus();
+    });
+
+    document.getElementById('request-reset').addEventListener('click', async function() {
+      const email = document.getElementById('reset-email').value.trim();
+      const note = document.getElementById('reset-note');
+      if (!email) {
+        note.textContent = 'Enter your email address first.';
+        return;
+      }
+      const result = await ArthaAPI.forgotPassword(email);
+      if (!result.ok) {
+        note.textContent = result.error || 'Could not request a reset token.';
+        return;
+      }
+      const token = result.data && result.data.data && result.data.data.token;
+      if (token) {
+        document.getElementById('reset-token').value = token;
+        note.textContent = 'Development reset token is ready. Set a new password below.';
+      } else {
+        note.textContent = 'If the account exists, reset instructions will be sent. Email delivery is not configured in this deployment.';
+      }
+      document.getElementById('reset-token-field').hidden = !token;
+      document.getElementById('reset-password-field').hidden = !token;
+      document.getElementById('complete-reset').hidden = !token;
+    });
+
+    document.getElementById('complete-reset').addEventListener('click', async function() {
+      const note = document.getElementById('reset-note');
+      const token = document.getElementById('reset-token').value.trim();
+      const password = document.getElementById('reset-password').value;
+      const result = await ArthaAPI.resetPassword(token, password);
+      if (!result.ok) {
+        note.textContent = result.error || 'Password reset failed.';
+        return;
+      }
+      note.textContent = 'Password updated. You can now sign in.';
+      document.getElementById('signin-email').value = document.getElementById('reset-email').value;
+      document.getElementById('signin-password').value = '';
     });
   </script>
+  <script src="/assets/js/api-client.js"></script>
   <script src="assets/js/auth-scene.js"></script>
 </body>
 </html>

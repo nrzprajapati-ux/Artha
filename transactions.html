@@ -6,6 +6,7 @@
 <title>Transactions — Artha</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="/assets/js/api-client.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 /* ── Design tokens ── */
@@ -60,6 +61,8 @@ body::after{width:36vw;height:36vw;bottom:-12vw;left:5vw;background:rgba(0,212,2
 .nav-link{display:flex;align-items:center;gap:11px;padding:9px 12px;border:1px solid transparent;border-radius:var(--radius-sm);
   color:var(--muted);text-decoration:none;transition:background .18s,color .18s,border-color .18s;font-size:14px;font-weight:500;position:relative}
 .nav-link:hover{background:var(--glass-strong);color:var(--text);border-color:var(--line)}
+.nav-link button{font:inherit}
+button.nav-link{width:100%;text-align:left;background:transparent;cursor:pointer}
 .nav-link.active{background:linear-gradient(135deg,rgba(var(--accent-rgb),.2),rgba(var(--accent-rgb),.08));
   color:var(--accent-ink,var(--accent));font-weight:600;border-color:rgba(var(--accent-rgb),.3)}
 .nav-link.active::before{content:"";position:absolute;left:0;top:20%;bottom:20%;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
@@ -266,24 +269,24 @@ td.r{text-align:right;font-family:var(--mono);font-weight:500;font-variant-numer
     <div class="nav-label">Main</div>
     <a href="dashboard.html" class="nav-link"><span class="nav-icon">🏠</span>Dashboard</a>
     <a href="transactions.html" class="nav-link active" aria-current="page"><span class="nav-icon">↔️</span>Transactions</a>
-    <a href="accounts.html" class="nav-link"><span class="nav-icon">🏦</span>Accounts</a>
-    <a href="budgets.html" class="nav-link"><span class="nav-icon">📊</span>Budgets &amp; Planner</a>
+    <a href="dashboard.html?page=accounts" class="nav-link"><span class="nav-icon">🏦</span>Accounts</a>
+    <a href="dashboard.html?page=budgets" class="nav-link"><span class="nav-icon">📊</span>Budgets &amp; Planner</a>
 
     <div class="nav-label">Planning</div>
-    <a href="savings.html" class="nav-link"><span class="nav-icon">🎯</span>Savings Goals</a>
-    <a href="loans.html" class="nav-link"><span class="nav-icon">🏷️</span>Loans &amp; EMI</a>
-    <a href="subscriptions.html" class="nav-link"><span class="nav-icon">🔄</span>Subscriptions</a>
+    <a href="dashboard.html?page=goals" class="nav-link"><span class="nav-icon">🎯</span>Savings Goals</a>
+    <a href="dashboard.html?page=loans" class="nav-link"><span class="nav-icon">🏷️</span>Loans &amp; EMI</a>
+    <a href="dashboard.html?page=subscriptions" class="nav-link"><span class="nav-icon">🔄</span>Subscriptions</a>
 
     <div class="nav-label">Analytics</div>
-    <a href="insights.html" class="nav-link"><span class="nav-icon">💡</span>Insights</a>
-    <a href="reports.html" class="nav-link"><span class="nav-icon">📈</span>Reports</a>
-    <a href="notifications.html" class="nav-link"><span class="nav-icon">🔔</span>Notifications</a>
+    <a href="dashboard.html?page=insights" class="nav-link"><span class="nav-icon">💡</span>Insights</a>
+    <a href="dashboard.html?page=reports" class="nav-link"><span class="nav-icon">📈</span>Reports</a>
+    <a href="dashboard.html?page=notifications" class="nav-link"><span class="nav-icon">🔔</span>Notifications</a>
 
     <span class="sidebar-spacer"></span>
 
     <div class="sidebar-footer">
-      <a href="profile.html" class="nav-link"><span class="nav-icon">👤</span>Profile &amp; Settings</a>
-      <a href="logout.html" class="nav-link"><span class="nav-icon">🚪</span>Log Out</a>
+      <a href="dashboard.html?page=profile" class="nav-link"><span class="nav-icon">👤</span>Profile &amp; Settings</a>
+      <button type="button" class="nav-link" id="logout-link"><span class="nav-icon">🚪</span>Log Out</button>
     </div>
     <div class="team-tag">Team The Mavericks</div>
   </aside>
@@ -307,19 +310,19 @@ td.r{text-align:right;font-family:var(--mono);font-weight:500;font-variant-numer
     <!-- Summary Stats -->
     <section class="stats-row" aria-label="Monthly summary">
       <article class="glass-card stat-card stat-income">
-        <div class="stat-label">Total Income — November</div>
-        <div class="stat-value">₹85,000</div>
-        <span class="stat-badge">+₹8,500 freelance included</span>
+        <div class="stat-label" id="income-label">Income this month</div>
+        <div class="stat-value" id="income-total">₹0</div>
+        <span class="stat-badge" id="income-count">—</span>
       </article>
       <article class="glass-card stat-card stat-expense">
-        <div class="stat-label">Total Expenses — November</div>
-        <div class="stat-value">₹46,320</div>
-        <span class="stat-badge">12 expense transactions</span>
+        <div class="stat-label" id="expense-label">Expenses this month</div>
+        <div class="stat-value" id="expense-total">₹0</div>
+        <span class="stat-badge" id="expense-count">—</span>
       </article>
       <article class="glass-card stat-card stat-net">
-        <div class="stat-label">Net Cashflow — November</div>
-        <div class="stat-value">+₹38,680</div>
-        <span class="stat-badge">45% savings rate</span>
+        <div class="stat-label">Net cashflow this month</div>
+        <div class="stat-value" id="net-total">₹0</div>
+        <span class="stat-badge" id="savings-rate">—</span>
       </article>
     </section>
 
@@ -333,26 +336,21 @@ td.r{text-align:right;font-family:var(--mono);font-weight:500;font-variant-numer
         <label class="filter-label" for="filter-type">Type</label>
         <select class="filter-select" id="filter-type" aria-label="Filter by type">
           <option value="">All</option>
-          <option value="Income">Income</option>
-          <option value="Expense">Expense</option>
-          <option value="Transfer">Transfer</option>
+          <option value="income">Income</option>
+          <option value="expense">Expense</option>
+          <option value="transfer">Transfer</option>
         </select>
       </div>
       <div class="filter-group">
         <label class="filter-label" for="filter-cat">Category</label>
         <select class="filter-select" id="filter-cat" aria-label="Filter by category">
           <option value="">All</option>
-          <option>Food</option><option>Salary</option><option>Transport</option>
-          <option>Bills</option><option>Shopping</option><option>Rent</option>
-          <option>Health</option><option>Subscriptions</option><option>Savings</option>
-          <option>Cash</option><option>Entertainment</option>
         </select>
       </div>
       <div class="filter-group">
         <label class="filter-label" for="filter-acct">Account</label>
         <select class="filter-select" id="filter-acct" aria-label="Filter by account">
           <option value="">All</option>
-          <option>UPI</option><option>Bank</option><option>Cash</option><option>Card</option>
         </select>
       </div>
       <div class="date-row">
@@ -374,7 +372,7 @@ td.r{text-align:right;font-family:var(--mono);font-weight:500;font-variant-numer
     <div class="glass-card txn-table-wrap">
       <div class="txn-table-header">
         <h2>All Transactions</h2>
-        <span class="txn-count" id="txn-count">Showing 15 of 47 transactions</span>
+        <span class="txn-count" id="txn-count" aria-live="polite">Loading transactions…</span>
       </div>
       <div style="overflow-x:auto">
         <table aria-label="Transactions list">
@@ -387,6 +385,7 @@ td.r{text-align:right;font-family:var(--mono);font-weight:500;font-variant-numer
               <th>Account</th>
               <th>Type</th>
               <th class="r">Amount</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="txn-body">
@@ -394,7 +393,7 @@ td.r{text-align:right;font-family:var(--mono);font-weight:500;font-variant-numer
         </table>
       </div>
       <div class="pagination">
-        <span class="pagination-info">Showing 15 of 47 transactions</span>
+        <span class="pagination-info" aria-live="polite">Loading…</span>
         <button class="btn-load" id="load-more">Load more transactions</button>
       </div>
     </div>
@@ -425,32 +424,31 @@ td.r{text-align:right;font-family:var(--mono);font-weight:500;font-variant-numer
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="m-category">Category</label>
-          <select class="form-select" id="m-category">
-            <option>Food</option><option>Rent</option><option>Transport</option>
-            <option>Shopping</option><option>Bills</option><option>Salary</option>
-            <option>Health</option><option>Subscriptions</option><option>Savings</option>
-            <option>Entertainment</option><option>Others</option>
+          <select class="form-select" id="m-category" required>
+            <option value="">Choose category</option>
           </select>
         </div>
         <div class="form-group">
           <label class="form-label" for="m-account">Account</label>
-          <select class="form-select" id="m-account">
-            <option>UPI</option><option>Bank</option><option>Cash</option><option>Card</option>
+          <select class="form-select" id="m-account" required>
+            <option value="">Choose account</option>
           </select>
         </div>
+      </div>
+      <div class="form-group" id="m-destination-wrap" hidden>
+        <label class="form-label" for="m-destination">Transfer to</label>
+        <select class="form-select" id="m-destination">
+          <option value="">Choose destination account</option>
+        </select>
       </div>
       <div class="form-group">
         <label class="form-label" for="m-desc">Description</label>
         <input class="form-input" id="m-desc" type="text" maxlength="255" placeholder="What was this for?">
       </div>
       <div class="form-group">
-        <label class="form-label" for="m-tags">Tags (comma separated)</label>
-        <input class="form-input" id="m-tags" type="text" placeholder="e.g. groceries, work, health">
+        <label class="form-label" for="m-notes">Notes (optional)</label>
+        <input class="form-input" id="m-notes" type="text" maxlength="1000" placeholder="Additional details">
       </div>
-      <label class="form-check">
-        <input type="checkbox" id="m-recurring">
-        <span>Recurring transaction (monthly)</span>
-      </label>
       <div class="form-error" id="form-error" role="alert"></div>
       <div class="modal-actions">
         <button type="button" class="btn-ghost" id="modal-cancel">Cancel</button>
@@ -460,30 +458,13 @@ td.r{text-align:right;font-family:var(--mono);font-weight:500;font-variant-numer
   </div>
 </div>
 
-<script>
+<script type="text/plain">
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 
-// ── Transaction data ──
-const TXN_DATA = [
-  {date:'2026-11-14',desc:'Swiggy dinner',cat:'Food',acct:'UPI',type:'Expense',amount:-640},
-  {date:'2026-11-13',desc:'Salary, November',cat:'Salary',acct:'Bank',type:'Income',amount:85000},
-  {date:'2026-11-12',desc:'Metro card top-up',cat:'Transport',acct:'UPI',type:'Expense',amount:-500},
-  {date:'2026-11-10',desc:'Electricity bill',cat:'Bills',acct:'Bank',type:'Expense',amount:-1860},
-  {date:'2026-11-08',desc:'Sony Headphones',cat:'Shopping',acct:'Card',type:'Expense',amount:-3499},
-  {date:'2026-11-05',desc:'Room rent',cat:'Rent',acct:'Bank',type:'Expense',amount:-12000},
-  {date:'2026-11-04',desc:'Freelance project',cat:'Salary',acct:'Bank',type:'Income',amount:8500},
-  {date:'2026-11-03',desc:'Gym membership',cat:'Health',acct:'UPI',type:'Expense',amount:-999},
-  {date:'2026-11-02',desc:'Netflix',cat:'Subscriptions',acct:'Card',type:'Expense',amount:-649},
-  {date:'2026-11-01',desc:'Zomato lunch',cat:'Food',acct:'UPI',type:'Expense',amount:-340},
-  {date:'2026-10-31',desc:'ATM withdrawal',cat:'Cash',acct:'Bank',type:'Transfer',amount:-5000},
-  {date:'2026-10-30',desc:'Petrol',cat:'Transport',acct:'Card',type:'Expense',amount:-1200},
-  {date:'2026-10-29',desc:'Amazon order',cat:'Shopping',acct:'Card',type:'Expense',amount:-2340},
-  {date:'2026-10-28',desc:'Interest income',cat:'Savings',acct:'Bank',type:'Income',amount:1200},
-  {date:'2026-10-27',desc:'Movie tickets',cat:'Entertainment',acct:'UPI',type:'Expense',amount:-600},
-];
-
-let filteredTxns = [...TXN_DATA];
+let currentPage = 1;
+let perPage = 20;
+let currentFilters = {};
 
 function fmtDate(d) {
   const dt = new Date(d);
@@ -504,69 +485,60 @@ function amtClass(v, type) {
   return v > 0 ? 'r amount-pos' : 'r amount-neg';
 }
 
-function renderTxns(list) {
+async function loadTransactions() {
+  const params = {
+    page: currentPage,
+    per_page: perPage,
+    ...currentFilters
+  };
+  const qs = new URLSearchParams(params).toString();
+  const res = await ArthaAPI.listTransactions(params);
+  if (!res.ok) {
+    $('#txn-body').innerHTML = '<tr><td colspan="7">Failed to load transactions.</td></tr>';
+    return;
+  }
+  const data = res.data;
   const tbody = $('#txn-body');
-  tbody.innerHTML = list.map((t, i) => {
+  tbody.innerHTML = data.transactions.map((t, i) => {
     const sign = t.amount > 0 ? '+' : '-';
-    const catKey = t.cat.toLowerCase();
-    const bc = `badge badge-${catKey}`;
+    const bc = badgeClass(t.category_name || '');
     return `
-    <tr class="txn-row" data-idx="${i}" tabindex="0" aria-label="${t.desc}, ${fmtAmt(t.amount)}">
-      <td class="cb-cell"><input type="checkbox" class="cb" aria-label="Select ${t.desc}"></td>
-      <td class="txn-date">${fmtDate(t.date)}</td>
-      <td class="txn-desc">${t.desc}</td>
-      <td><span class="${bc}">${t.cat}</span></td>
-      <td><span class="acct-pill">${t.acct}</span></td>
+    <tr class="txn-row" tabindex="0" aria-label="${t.description || 'Untitled'}, ${fmtAmt(t.type === 'income' ? t.amount : -t.amount)}">
+      <td class="cb-cell"><input type="checkbox" class="cb" aria-label="Select ${t.description || 'Untitled'}"></td>
+      <td class="txn-date">${fmtDate(t.txn_date)}</td>
+      <td class="txn-desc">${t.description || 'Untitled'}</td>
+      <td><span class="${bc}">${t.category_name || '—'}</span></td>
+      <td><span class="acct-pill">${t.account_name || '—'}</span></td>
       <td><span class="${typeClass(t.type)}">${t.type}</span></td>
-      <td class="${amtClass(t.amount, t.type)}">${sign}${fmtAmt(t.amount)}</td>
-    </tr>
-    <tr class="expand-row" id="exp-${i}">
-      <td colspan="7" class="expand-cell">
-        <div class="expand-inner">
-          <div class="expand-field"><label>Full Date</label><span>${fmtDate(t.date)}</span></div>
-          <div class="expand-field"><label>Category</label><span>${t.cat}</span></div>
-          <div class="expand-field"><label>Account</label><span>${t.acct}</span></div>
-          <div class="expand-field"><label>Type</label><span>${t.type}</span></div>
-          <div class="expand-field"><label>Amount</label><span style="color:${t.amount>0?'var(--inc)':'var(--exp)'}">${sign}${fmtAmt(t.amount)}</span></div>
-          <div class="expand-field"><label>Reference</label><span>TXN${String(i+1001).padStart(6,'0')}</span></div>
-        </div>
-      </td>
+      <td class="${amtClass(t.type === 'income' ? t.amount : -t.amount, t.type)}">${sign}${fmtAmt(t.type === 'income' ? t.amount : -t.amount)}</td>
     </tr>`;
   }).join('');
 
-  // Row click to expand
-  $$('.txn-row').forEach(row => {
-    const handler = () => {
-      const idx = row.dataset.idx;
-      const expRow = $(`#exp-${idx}`);
-      expRow.classList.toggle('open');
-    };
-    row.addEventListener('click', handler);
-    row.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handler(); }});
-  });
+  const countEl = $('#txn-count');
+  const infoEl = $('.pagination-info');
+  if (countEl) countEl.textContent = `Showing ${data.transactions.length} of ${data.total} transactions`;
+  if (infoEl) infoEl.textContent = `Showing ${data.transactions.length} of ${data.total} transactions`;
+
+  $('#load-more').disabled = currentPage * perPage >= data.total;
+  $('#load-more').textContent = currentPage * perPage >= data.total ? 'All transactions loaded' : 'Load more transactions';
 }
 
-// Filtering
-function applyFilters() {
-  const q = $('#search-input').value.toLowerCase();
+async function applyFilters() {
+  currentFilters = {};
+  const q = $('#search-input').value;
   const type = $('#filter-type').value;
   const cat = $('#filter-cat').value;
   const acct = $('#filter-acct').value;
   const from = $('#date-from').value;
   const to = $('#date-to').value;
-
-  filteredTxns = TXN_DATA.filter(t => {
-    if(q && !t.desc.toLowerCase().includes(q) && !t.cat.toLowerCase().includes(q)) return false;
-    if(type && t.type !== type) return false;
-    if(cat && t.cat !== cat) return false;
-    if(acct && t.acct !== acct) return false;
-    if(from && t.date < from) return false;
-    if(to && t.date > to) return false;
-    return true;
-  });
-  $('#txn-count').textContent = `Showing ${filteredTxns.length} of 47 transactions`;
-  $('.pagination-info').textContent = `Showing ${filteredTxns.length} of 47 transactions`;
-  renderTxns(filteredTxns);
+  if (q) currentFilters.search = q;
+  if (type) currentFilters.type = type;
+  if (cat) currentFilters.category = cat;
+  if (acct) currentFilters.account = acct;
+  if (from) currentFilters.from = from;
+  if (to) currentFilters.to = to;
+  currentPage = 1;
+  await loadTransactions();
 }
 
 ['search-input','filter-type','filter-cat','filter-acct','date-from','date-to'].forEach(id => {
@@ -574,20 +546,27 @@ function applyFilters() {
   document.getElementById(id)?.addEventListener('change', applyFilters);
 });
 
-// Select all
+// Select all (visual only)
 $('#select-all').addEventListener('change', e => {
   $$('.txn-row .cb').forEach(cb => cb.checked = e.target.checked);
 });
 
-// Export CSV (demo)
-$('#export-csv').addEventListener('click', () => {
-  const rows = [['Date','Description','Category','Account','Type','Amount']];
-  filteredTxns.forEach(t => rows.push([t.date, t.desc, t.cat, t.acct, t.type, t.amount]));
-  const csv = rows.map(r => r.join(',')).join('\n');
-  const a = document.createElement('a');
-  a.href = 'data:text/csv,' + encodeURIComponent(csv);
-  a.download = 'pft-transactions.csv';
-  a.click();
+// Export CSV
+$('#export-csv').addEventListener('click', async () => {
+  const from = $('#date-from').value || '2026-01-01';
+  const to = $('#date-to').value || '2026-12-31';
+  const res = await ArthaAPI.exportCsv(from, to);
+  if (res.ok) {
+    const blob = new Blob([typeof res.data === 'string' ? res.data : JSON.stringify(res.data)], {type: 'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'pft-transactions.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  } else {
+    alert('Export failed: ' + res.error);
+  }
 });
 
 // Modal
@@ -613,24 +592,37 @@ $$('.type-tab').forEach(btn => {
   });
 });
 
-$('#txn-form').addEventListener('submit', e => {
+$('#txn-form').addEventListener('submit', async e => {
   e.preventDefault();
   const amt = parseFloat($('#m-amount').value);
   if(!(amt > 0)) { $('#form-error').textContent = 'Please enter an amount greater than 0.'; return; }
   if(!$('#m-date').value) { $('#form-error').textContent = 'Please choose a date.'; return; }
-  // In a real app: POST to API
-  modal.classList.remove('open');
-  e.target.reset();
-  activeType = 'expense';
-  $$('.type-tab').forEach(b => b.classList.remove('active'));
-  $$('.type-tab')[0].classList.add('active');
+  const typeMap = { expense: 'Expense', income: 'Income', transfer: 'Transfer' };
+  const res = await ArthaAPI.createTransaction({
+    type: typeMap[activeType] || 'Expense',
+    amount: amt,
+    category_id: parseInt($('#m-category').value) || 4,
+    account_id: parseInt($('#m-account').value) || 1,
+    description: $('#m-desc').value || 'Untitled',
+    txn_date: $('#m-date').value,
+  });
+  if (res.ok) {
+    modal.classList.remove('open');
+    e.target.reset();
+    activeType = 'expense';
+    $$('.type-tab').forEach(b => { b.classList.remove('active'); });
+    $$('.type-tab')[0].classList.add('active');
+    currentPage = 1;
+    await loadTransactions();
+  } else {
+    $('#form-error').textContent = res.error || 'Failed to save transaction.';
+  }
 });
 
-// Load more (demo)
-$('#load-more').addEventListener('click', () => {
-  $('#load-more').textContent = 'All transactions loaded';
-  $('#load-more').disabled = true;
-  $('#load-more').style.opacity = '.5';
+// Load more
+$('#load-more').addEventListener('click', async () => {
+  currentPage++;
+  await loadTransactions();
 });
 
 // Theme toggle
@@ -651,8 +643,9 @@ document.addEventListener('click', e => {
     $('#sidebar').classList.remove('open');
 });
 
-// Initial render
-renderTxns(TXN_DATA);
+// Initial load
+loadTransactions();
 </script>
+<script src="/assets/js/transactions-app.js"></script>
 </body>
 </html>

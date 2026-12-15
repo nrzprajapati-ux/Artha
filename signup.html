@@ -78,7 +78,7 @@
         </form>
 
         <p class="auth-switch">Already registered? <a href="signin.html">Sign in</a></p>
-        <p class="auth-card-footer">This is a visual prototype. Your details are not sent, stored, or used to create an account.</p>
+        <p class="auth-card-footer">Your account is protected by secure password hashing and session-based sign-in.</p>
       </section>
     </main>
   </div>
@@ -110,14 +110,30 @@
 
     password.addEventListener('input', checkPasswordMatch);
     confirmation.addEventListener('input', checkPasswordMatch);
-    signupForm.addEventListener('submit', function(event) {
+    signupForm.addEventListener('submit', async function(event) {
       event.preventDefault();
       checkPasswordMatch();
       if (!signupForm.reportValidity()) return;
-      signupNote.textContent = 'Design preview only — account creation is not connected and no details were saved.';
-      signupNote.classList.add('is-visible');
+      const res = await ArthaAPI.register({
+        name: [
+          document.getElementById('first-name').value,
+          document.getElementById('last-name').value,
+        ].filter(Boolean).join(' ').trim(),
+        email: document.getElementById('signup-email').value,
+        password: document.getElementById('signup-password').value,
+      });
+      if (res.ok) {
+        signupNote.textContent = 'Account created! Please sign in.';
+        signupNote.classList.add('is-visible');
+        signupNote.style.color = '#2dd4bf';
+        setTimeout(() => { window.location.href = 'signin.html'; }, 1500);
+      } else {
+        signupNote.textContent = res.error || 'Sign up failed. Please try again.';
+        signupNote.classList.add('is-visible');
+      }
     });
   </script>
+  <script src="/assets/js/api-client.js"></script>
   <script src="assets/js/auth-scene.js"></script>
 </body>
 </html>

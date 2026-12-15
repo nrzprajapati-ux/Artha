@@ -100,7 +100,47 @@
 
     @keyframes scaleIn { from { opacity:0; transform: scale(.93) translateY(10px); } }
   </style>
+  <script src="/assets/js/api-client.js"></script>
   <link rel="stylesheet" href="assets/css/pft-goals.css">
+  <script type="text/plain">
+    (function() {
+      async function loadGoals() {
+        const me = await ArthaAPI.me();
+        if (!me.ok) { window.location.href = 'signin.html'; return; }
+        const res = await ArthaAPI.listGoals();
+        if (!res.ok) return;
+        const container = document.getElementById('goal-cards');
+        if (!container) return;
+        container.innerHTML = res.data.goals.map(g => {
+          const progress = Math.round((g.saved_amount / g.target_amount) * 100);
+          return `<div class="glass-card goal-card">
+            <div class="goal-card-top">
+              <div class="goal-card-name-row">
+                <span class="goal-card-icon" aria-hidden="true">✦</span>
+                <div>
+                  <h4 class="goal-card-title">${g.name}</h4>
+                  <span class="goal-card-category">${g.status}</span>
+                </div>
+                <span class="goal-status">${progress >= 100 ? 'Completed' : 'In progress'}</span>
+              </div>
+            </div>
+            <div class="goal-card-total-row">
+              <strong class="goal-card-saved">₹${(g.saved_amount/100).toLocaleString('en-IN')}</strong>
+              <span class="goal-card-target">of ₹${(g.target_amount/100).toLocaleString('en-IN')}</span>
+            </div>
+            <div class="goal-card-progress">
+              <div class="goal-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}" style="--goal-progress:${progress}%"><span></span></div>
+            </div>
+            <div class="goal-card-meta">
+              <div><span>Target date</span><strong>${g.target_date || '—'}</strong></div>
+              <div><span>Remaining</span><strong>₹${((g.target_amount-g.saved_amount)/100).toLocaleString('en-IN')}</strong></div>
+            </div>
+          </div>`;
+        }).join('');
+      }
+      loadGoals();
+    })();
+  </script>
 </head>
 <body>
 <div class="pft-app">
@@ -112,20 +152,21 @@
     </div>
     <span class="nav-section-label">Main</span>
     <a class="nav-item" href="dashboard.html"><span class="nav-icon">🏠</span> Dashboard</a>
-    <a class="nav-item" href="transactions.html"><span class="nav-icon">↔️</span> Transactions</a>
-    <a class="nav-item" href="accounts.html"><span class="nav-icon">🏦</span> Accounts</a>
-    <a class="nav-item" href="budgets.html"><span class="nav-icon">📊</span> Budgets</a>
+    <a class="nav-item" href="dashboard.html?page=transactions"><span class="nav-icon">↔️</span> Transactions</a>
+    <a class="nav-item" href="dashboard.html?page=accounts"><span class="nav-icon">🏦</span> Accounts</a>
+    <a class="nav-item" href="dashboard.html?page=budgets"><span class="nav-icon">📊</span> Budgets</a>
     <span class="nav-section-label">Planning</span>
     <a class="nav-item active" href="goals.html"><span class="nav-icon">🎯</span> Savings Goals</a>
-    <a class="nav-item" href="loans.html"><span class="nav-icon">🏛️</span> Loans &amp; EMI</a>
-    <a class="nav-item" href="subscriptions.html"><span class="nav-icon">📱</span> Subscriptions</a>
-    <a class="nav-item" href="insights.html"><span class="nav-icon">💡</span> Insights</a>
+    <a class="nav-item" href="dashboard.html?page=loans"><span class="nav-icon">🏛️</span> Loans &amp; EMI</a>
+    <a class="nav-item" href="dashboard.html?page=subscriptions"><span class="nav-icon">📱</span> Subscriptions</a>
+    <a class="nav-item" href="dashboard.html?page=insights"><span class="nav-icon">💡</span> Insights</a>
     <span class="nav-section-label">More</span>
-    <a class="nav-item" href="reports.html"><span class="nav-icon">📄</span> Reports</a>
-    <a class="nav-item" href="notifications.html"><span class="nav-icon">🔔</span> Notifications</a>
+    <a class="nav-item" href="dashboard.html?page=reports"><span class="nav-icon">📄</span> Reports</a>
+    <a class="nav-item" href="dashboard.html?page=notifications"><span class="nav-icon">🔔</span> Notifications</a>
     <div class="nav-spacer"></div>
     <div class="sidebar-footer">
-      <a class="nav-item" href="settings.html"><span class="nav-icon">⚙️</span> Profile &amp; Settings</a>
+      <a class="nav-item" href="dashboard.html?page=profile"><span class="nav-icon">⚙️</span> Profile &amp; Settings</a>
+      <button class="nav-item" id="logout-goals" type="button"><span class="nav-icon">↪</span> Log out</button>
       <div class="user-chip">
         <div class="user-avatar">NJ</div>
         <div>
@@ -148,7 +189,7 @@
       </div>
       <div class="page-actions">
         <button class="btn btn-ghost btn-sm" id="theme-toggle">🌙</button>
-        <button class="btn btn-primary goal-new-btn" onclick="document.getElementById('newGoalModal').classList.add('open')">
+        <button class="btn btn-primary goal-new-btn" id="open-goal-modal" type="button">
           + Set a Goal
         </button>
       </div>
@@ -190,7 +231,7 @@
     </div>
 
     <!-- Goals Grid -->
-    <div class="goals-grid">
+    <div class="goals-grid" id="goals-grid">
 
       <!-- Goal 1: Emergency Fund -->
       <div class="glass-card goal-card animate-fadeInUp delay-1">
@@ -543,10 +584,8 @@
           <div class="card-title">Contribution History — Emergency Fund</div>
           <div class="card-subtitle">Monthly contributions over the last 7 months</div>
         </div>
-        <select class="form-input" style="width:auto;padding:7px 12px;font-size:13px;">
-          <option>Emergency Fund</option>
-          <option>New Laptop</option>
-          <option>Goa Trip</option>
+        <select class="form-input" id="contribution-goal" style="width:auto;padding:7px 12px;font-size:13px;" aria-label="Select a goal">
+          <option value="">All goals</option>
         </select>
       </div>
       <div style="position:relative;height:180px;">
@@ -562,55 +601,39 @@
   <div class="modal-box">
     <div class="modal-header">
       <div class="modal-title">🎯 New Savings Goal</div>
-      <button class="modal-close" onclick="document.getElementById('newGoalModal').classList.remove('open')">✕</button>
+      <button class="modal-close" type="button" data-modal-close aria-label="Close dialog">✕</button>
     </div>
+    <form id="goal-form">
     <div class="modal-body">
       <div class="form-group">
-        <label class="form-label">Goal Name</label>
-        <input class="form-input" type="text" placeholder="e.g. Vacation Fund">
+        <label class="form-label" for="goal-name">Goal Name</label>
+        <input class="form-input" id="goal-name" name="name" type="text" maxlength="150" placeholder="e.g. Vacation Fund" required>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label">Target Amount (₹)</label>
-          <input class="form-input" type="number" placeholder="50,000">
+          <label class="form-label" for="goal-target">Target Amount (₹)</label>
+          <input class="form-input" id="goal-target" name="target_amount" type="number" min="0.01" step="0.01" placeholder="50,000" required>
         </div>
         <div class="form-group">
-          <label class="form-label">Current Saved (₹)</label>
-          <input class="form-input" type="number" placeholder="0">
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Target Date</label>
-          <input class="form-input" type="date">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Monthly Contribution (₹)</label>
-          <input class="form-input" type="number" placeholder="2,000">
+          <label class="form-label" for="goal-saved">Current Saved (₹)</label>
+          <input class="form-input" id="goal-saved" name="saved_amount" type="number" min="0" step="0.01" value="0">
         </div>
       </div>
       <div class="form-group">
-        <label class="form-label">Category</label>
-        <select class="form-input form-select">
-          <option value="">Select category</option>
-          <option>Travel</option>
-          <option>Emergency</option>
-          <option>Purchase</option>
-          <option>Education</option>
-          <option>Property</option>
-          <option>Investment</option>
-          <option>Other</option>
-        </select>
+        <label class="form-label" for="goal-date">Target Date</label>
+        <input class="form-input" id="goal-date" name="target_date" type="date">
       </div>
+      <p class="form-error" id="goal-form-error" role="alert"></p>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-ghost" onclick="document.getElementById('newGoalModal').classList.remove('open')">Cancel</button>
-      <button class="btn btn-primary">Create Goal</button>
+      <button class="btn btn-ghost" type="button" data-modal-close>Cancel</button>
+      <button class="btn btn-primary" type="submit">Create Goal</button>
     </div>
+    </form>
   </div>
 </div>
 
-<script>
+<script type="text/plain">
   // Theme toggle
   const root = document.documentElement;
   const themeBtn = document.getElementById('theme-toggle');
@@ -703,5 +726,6 @@
   }
   drawCharts();
 </script>
+<script src="/assets/js/goals-app.js"></script>
 </body>
 </html>
